@@ -1,0 +1,105 @@
+--- a/linux/mali_kernel_linux.c
++++ b/linux/mali_kernel_linux.c
+@@ -179,7 +179,11 @@
+ #endif
+ 
+ static int mali_probe(struct platform_device *pdev);
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
++static void mali_remove(struct platform_device *pdev);
++#else
+ static int mali_remove(struct platform_device *pdev);
++#endif
+ 
+ static int mali_driver_suspend_scheduler(struct device *dev);
+ static int mali_driver_resume_scheduler(struct device *dev);
+@@ -635,7 +639,11 @@
+ 	return -EFAULT;
+ }
+ 
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
++static void mali_remove(struct platform_device *pdev)
++#else
+ static int mali_remove(struct platform_device *pdev)
++#endif
+ {
+ #ifdef CONFIG_MALI_DEVFREQ
+ 	struct mali_device *mdev = dev_get_drvdata(&pdev->dev);
+@@ -673,7 +681,9 @@
+ 	mali_platform_device_deinit(mali_platform_device);
+ #endif
+ 	mali_platform_device = NULL;
++#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
+ 	return 0;
++#endif
+ }
+ 
+ static int mali_miscdevice_register(struct platform_device *pdev)
+--- a/linux/mali_memory.c
++++ b/linux/mali_memory.c
+@@ -57,7 +57,9 @@
+ 	vma->vm_private_data = NULL;
+ }
+ 
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 12, 0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0)
++static vm_fault_t mali_mem_vma_fault(struct vm_fault *vmf)
++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 12, 0)
+ static int mali_mem_vma_fault(struct vm_fault *vmf)
+ #else
+ static int mali_mem_vma_fault(struct vm_area_struct *vma, struct vm_fault *vmf)
+@@ -236,14 +238,10 @@
+ 		 * that it's present and can never be paged out (see also previous
+ 		 * entry)
+ 		 */
+-		vma->vm_flags |= VM_IO;
+-		vma->vm_flags |= VM_DONTCOPY;
+-		vma->vm_flags |= VM_PFNMAP;
+-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 7, 0)
+-		vma->vm_flags |= VM_RESERVED;
+-#else
+-		vma->vm_flags |= VM_DONTDUMP;
+-		vma->vm_flags |= VM_DONTEXPAND;
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
++		vm_flags_set(vma, VM_IO | VM_DONTCOPY | VM_PFNMAP | VM_DONTDUMP | VM_DONTEXPAND);
++#else
++		vma->vm_flags |= VM_IO | VM_DONTCOPY | VM_PFNMAP | VM_DONTDUMP | VM_DONTEXPAND;
+ #endif
+ 	} else if (MALI_MEM_SWAP == mali_alloc->type) {
+ 		vma->vm_pgoff = mem_bkend->start_idx;
+@@ -258,7 +256,11 @@
+ 	if (!(vma->vm_flags & VM_WRITE)) {
+ 		MALI_DEBUG_PRINT(4, ("mmap allocation with read only !\n"));
+ 		/* add VM_WRITE for do_page_fault will check this when a write fault */
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
++		vm_flags_set(vma, VM_WRITE | VM_READ);
++#else
+ 		vma->vm_flags |= VM_WRITE | VM_READ;
++#endif
+ 		vma->vm_page_prot = PAGE_READONLY;
+ 		vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
+ 		mem_bkend->flags |= MALI_MEM_BACKEND_FLAG_COW_CPU_NO_WRITE;
+--- a/linux/mali_memory_cow.c
++++ b/linux/mali_memory_cow.c
+@@ -390,14 +390,15 @@
+ 				ret =  _MALI_OSK_ERR_FAULT;
+ 			}
+ 		} else {
+-			/* used to trigger page fault for swappable cowed memory. */
+-			alloc->cpu_mapping.vma->vm_flags |= VM_PFNMAP;
+-			alloc->cpu_mapping.vma->vm_flags |= VM_MIXEDMAP;
+-
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
++			vm_flags_set(alloc->cpu_mapping.vma, VM_PFNMAP | VM_MIXEDMAP);
+ 			zap_vma_ptes(alloc->cpu_mapping.vma, alloc->cpu_mapping.vma->vm_start + range_start, range_size);
+-			/* delete this flag to let swappble is ummapped regard to stauct page not page frame. */
+-			alloc->cpu_mapping.vma->vm_flags &= ~VM_PFNMAP;
+-			alloc->cpu_mapping.vma->vm_flags &= ~VM_MIXEDMAP;
++			vm_flags_clear(alloc->cpu_mapping.vma, VM_PFNMAP | VM_MIXEDMAP);
++#else
++			alloc->cpu_mapping.vma->vm_flags |= VM_PFNMAP | VM_MIXEDMAP;
++			zap_vma_ptes(alloc->cpu_mapping.vma, alloc->cpu_mapping.vma->vm_start + range_start, range_size);
++			alloc->cpu_mapping.vma->vm_flags &= ~(VM_PFNMAP | VM_MIXEDMAP);
++#endif
+ 		}
+ 	}
+ 

@@ -1,0 +1,10 @@
+build/
+build-*/
+*.log
+vendorwrap
+stage/
+work/
+*.o
+*.ko
+*.cmd
+*.mod*
