@@ -41,14 +41,18 @@ The wrapper's output is bit-identical to Mesa's software renderer
 (llvmpipe) on a read-back checksum; lima's differs slightly. In a
 geometry-bound test the vendor driver ran about 60 times faster than lima.
 
-The Mali-450 (Amlogic S905X, arm64, Linux 6.18) build compiles and is
-ready to test; hardware results are pending.
+On an Amlogic S905X (Mali-450 MP3, arm64, Linux 6.18) the module builds
+in both modes (`VW_PLATFORM=meson` uses ARM's meson platform code with the
+PMU domain table). Loading it crashed the board: one attempt ended in a
+kernel panic (`Asynchronous SError`), others hung; the mainline lima driver
+also hung this board under GPU load. The cause has not been determined.
 
 ## Known limitations
 
-- On this RK3229 TV box both drivers time out on pixel-processor jobs above
-  300 MHz (lima logs `pp0 job timeout`); it is a board power/clock issue,
-  not a driver one. Keep the GPU at or below 300 MHz.
+- On this RK3229 TV box, lima logs `pp0 job timeout` on pixel-processor
+  jobs when devfreq raises the GPU above 300 MHz; at 300 MHz both drivers
+  run without timeouts. The cause has not been determined. Keep the GPU at
+  or below 300 MHz for comparisons.
 - Direct scan-out demos (`kmscube`) did not display on this board with
   either driver; off-screen rendering works.
 - Only one GPU driver at a time: block lima while testing
