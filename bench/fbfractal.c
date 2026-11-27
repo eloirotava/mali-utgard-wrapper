@@ -482,16 +482,23 @@ int main(int argc, char **argv)
 	p_glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
 
 	/* fbfractal: draw the animated fractal and copy each frame to /dev/fb0 */
-	int fb = open("/dev/fb0", O_RDWR);
-	struct fb_var_screeninfo vi;
-	struct fb_fix_screeninfo fi;
-	if (fb < 0 || ioctl(fb, FBIOGET_VSCREENINFO, &vi) || ioctl(fb, FBIOGET_FSCREENINFO, &fi)) {
-		fprintf(stderr, "cannot open /dev/fb0\n");
-		return 1;
+	/* NOFB=1: render and read back only, never touch /dev/fb0 (boards whose
+	 * fb0 is a stale simple-framebuffer) */
+	int nofb = getenv("NOFB") != NULL;
+	struct fb_var_screeninfo vi = { 0 };
+	struct fb_fix_screeninfo fi = { 0 };
+	uint8_t *fbm = NULL;
+	int ox = 0, oy = 0;
+	if (!nofb) {
+		int fb = open("/dev/fb0", O_RDWR);
+		if (fb < 0 || ioctl(fb, FBIOGET_VSCREENINFO, &vi) || ioctl(fb, FBIOGET_FSCREENINFO, &fi)) {
+			fprintf(stderr, "cannot open /dev/fb0\n");
+			return 1;
+		}
+		fbm = mmap(NULL, fi.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
+		if (fbm == MAP_FAILED) { perror("mmap fb"); return 1; }
+		ox = ((int)vi.xres - W) / 2; oy = ((int)vi.yres - H) / 2;
 	}
-	uint8_t *fbm = mmap(NULL, fi.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb, 0);
-	if (fbm == MAP_FAILED) { perror("mmap fb"); return 1; }
-	int ox = ((int)vi.xres - W) / 2, oy = ((int)vi.yres - H) / 2;
 	uint8_t *px = malloc((size_t)W * H * 4);
 	double secs = argc > 2 ? atof(argv[2]) : 30.0;
 
@@ -508,7 +515,7 @@ int main(int argc, char **argv)
 		p_glUniform1f(u_time, (float)((now_ms() - start) / 300.0));
 		p_glDrawArrays(GL_TRIANGLES, 0, 6);
 		p_glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, px);
-		for (int y = 0; y < H; y++) {
+		for (int y = 0; fbm && y < H; y++) {
 			uint8_t *s = px + (size_t)(H - 1 - y) * W * 4;
 			uint8_t *d = fbm + (size_t)(oy + y) * fi.line_length + (size_t)ox * 4;
 			for (int x = 0; x < W; x++, s += 4, d += 4) {
