@@ -1,0 +1,10 @@
+lima removido
+insmod ok
+[   35.366514] mali-utgard d00c0000.gpu: vendorwrap: Mali Utgard r7p0 bound (Meson Mali-450, core=500000000 Hz)
+cfg[0]: id=9 vid=0x34325258 rtype=0xd stype=0x407
+TOTAL 191 frames in 10.0 s -> 19.1 FPS (Mali-450 MP)
+cfg[0]: id=9 vid=0x34325258 rtype=0xd stype=0x407
+BENCH_ALU_720P: 60 frames in 6122.94 ms -> 9.80 FPS (9.03 MPix/s)
+READBACK_RGBA: (255,217,128,255) checksum=0x73c79b74
+BENCH_GEOM_GP : 80 frames (16384 tris/f) in 9.66 ms -> 8285.14 FPS (135.74 Mtri/s)
+FIM
